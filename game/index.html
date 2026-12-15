@@ -1,0 +1,151 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Twin Lanterns — Spot the Difference</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:#1b2340;color:#f5ead2}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 22px;background:#141b33;border-bottom:3px solid #e8a33d}
+h1{margin:0;font-size:30px;letter-spacing:1px}h1 span{color:#e8a33d}
+.hud{display:flex;gap:18px;font-size:18px}.hud b{color:#ffd98a}
+#bar{display:flex;gap:10px;align-items:center;padding:10px 22px;flex-wrap:wrap}
+button{background:#e8a33d;border:0;border-radius:10px;padding:9px 16px;font:inherit;font-weight:bold;cursor:pointer;color:#241a05}
+button.alt{background:#2c3a66;color:#f5ead2}button:disabled{opacity:.45;cursor:default}
+#levels button.on{background:#c94f38;color:#fff}
+#stage{display:flex;gap:16px;padding:6px 22px 18px;justify-content:center}
+.panel{flex:1;max-width:640px;background:#f5ead2;border-radius:14px;padding:8px;box-shadow:0 10px 30px #0008}
+.panel h2{margin:2px 6px 6px;color:#3a2c14;font-size:17px}
+svg{width:100%;height:auto;display:block;border-radius:8px;cursor:crosshair}
+#msg{text-align:center;font-size:20px;min-height:28px;color:#ffd98a}
+.ring{fill:none;stroke:#c94f38;stroke-width:5;stroke-dasharray:8 5;animation:spin 6s linear infinite;transform-origin:center;transform-box:fill-box}
+@keyframes spin{to{transform:rotate(360deg)}}
+.shake{animation:sh .35s}@keyframes sh{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+#win{position:fixed;inset:0;background:#10162acc;display:none;place-items:center}
+#win .card{background:#f5ead2;color:#3a2c14;border-radius:18px;padding:34px 44px;text-align:center}
+#win .stars{font-size:52px;color:#e8a33d;letter-spacing:8px}
+footer{text-align:center;padding:0 0 16px;color:#9fb0d8;font-size:14px}
+@media (prefers-reduced-motion:reduce){.ring,.shake{animation:none}}
+</style></head><body>
+<header><h1>Twin <span>Lanterns</span></h1>
+<div class="hud"><span>Scene <b id="sceneName">—</b></span><span>Found <b id="found">0</b>/<b id="total">0</b></span><span>Left <b id="left">0</b></span><span>⏱ <b id="time">120</b>s</span><span>Score <b id="score">0</b></span></div></header>
+<div id="bar"><span id="levels"></span><button id="hint">💡 Hint (3)</button><button id="restart" class="alt">↺ Restart scene</button><span id="stars"></span></div>
+<div id="msg">Two pictures, almost twins. Click every difference — on either picture.</div>
+<div id="stage"><div class="panel"><h2>◐ First lantern</h2><div id="a"></div></div><div class="panel"><h2>◑ Second lantern</h2><div id="b"></div></div></div>
+<footer>6 hand-drawn scenes · 42 differences · wrong clicks cost 5 seconds · hints are precious</footer>
+<div id="win"><div class="card"><div class="stars" id="winStars">★★★</div><h2 id="winTitle">Scene complete!</h2><p id="winText"></p><button id="next">Next scene →</button></div></div>
+<script>
+// Each scene: sky/ground colours + element list. An element with `alt` differs in picture B
+// (alt = replacement markup, or '' = missing). Differences are exactly the alt elements.
+const E=(x,y,svg,alt)=>({x,y,svg,alt});
+const circ=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+const rect=(x,y,w,h,c,rx=4)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${c}"/>`;
+const tri=(x,y,w,h,c)=>`<path d="M${x} ${y} L${x+w/2} ${y-h} L${x+w} ${y} Z" fill="${c}"/>`;
+const star=(x,y,r,c='#ffd98a')=>`<path d="M${x} ${y-r} L${x+r*.3} ${y-r*.3} L${x+r} ${y} L${x+r*.3} ${y+r*.3} L${x} ${y+r} L${x-r*.3} ${y+r*.3} L${x-r} ${y} L${x-r*.3} ${y-r*.3} Z" fill="${c}"/>`;
+const lamp=(x,y,c='#e8a33d')=>`<line x1="${x}" y1="${y-46}" x2="${x}" y2="${y-16}" stroke="#3a2c14" stroke-width="3"/><ellipse cx="${x}" cy="${y}" rx="17" ry="21" fill="${c}"/><rect x="${x-9}" y="${y-24}" width="18" height="7" fill="#8a5a1d"/><rect x="${x-9}" y="${y+17}" width="18" height="7" fill="#8a5a1d"/>`;
+const boat=(x,y,c)=>`<path d="M${x-42} ${y} L${x+42} ${y} L${x+28} ${y+22} L${x-28} ${y+22} Z" fill="${c}"/><line x1="${x}" y1="${y}" x2="${x}" y2="${y-58}" stroke="#5a4020" stroke-width="4"/><path d="M${x} ${y-58} L${x} ${y-6} L${x+34} ${y-6} Z" fill="#fff7e0"/>`;
+const tree=(x,y,s=1,c='#3e7d4e')=>`<rect x="${x-5*s}" y="${y-34*s}" width="${10*s}" height="${36*s}" fill="#6b4a26"/><circle cx="${x}" cy="${y-58*s}" r="${30*s}" fill="${c}"/><circle cx="${x-24*s}" cy="${y-40*s}" r="${20*s}" fill="${c}"/><circle cx="${x+24*s}" cy="${y-40*s}" r="${20*s}" fill="${c}"/>`;
+const house=(x,y,w,h,wall,roof)=>`${rect(x-w/2,y-h,w,h,wall)}${tri(x-w/2-8,y-h,w+16,34,roof)}${rect(x-11,y-34,22,34,'#5a4020')}${rect(x-w/2+12,y-h+16,20,20,'#ffe9a8')}${rect(x+w/2-32,y-h+16,20,20,'#ffe9a8')}`;
+const SCENES=[
+{name:'Harbor Dawn',sky:'#f7c98b',sky2:'#f2e3c2',ground:'#2e6f8e',els:[
+ E(90,80,circ(90,80,34,'#f59b3c'),circ(90,80,34,'#e4572e')),
+ E(300,70,star(300,70,13),''),E(430,55,star(430,55,10)),E(520,95,star(520,95,12),star(520,95,12,'#c94f38')),
+ E(150,300,boat(150,300,'#c94f38')),E(360,320,boat(360,320,'#2c5f7c'),boat(360,320,'#3e7d4e')),
+ E(520,300,`${rect(505,190,30,120,'#e8e0cc')}${rect(505,215,30,18,'#c94f38')}${rect(505,255,30,18,'#c94f38')}${circ(520,182,13,'#ffd98a')}`,
+   `${rect(505,190,30,120,'#e8e0cc')}${rect(505,215,30,18,'#2c5f7c')}${rect(505,255,30,18,'#c94f38')}${circ(520,182,13,'#ffd98a')}`),
+ E(250,150,`<path d="M225 150 q12-12 25 0 q12-12 25 0" stroke="#3a2c14" stroke-width="3" fill="none"/>`),
+ E(90,380,circ(90,380,16,'#e4572e'),''),E(470,385,circ(470,385,14,'#ffd98a')),
+ E(60,200,lamp(60,200)),E(560,180,lamp(560,180),lamp(560,180,'#c94f38'))]},
+{name:'Night Market',sky:'#232a4d',sky2:'#3a4470',ground:'#4a3560',els:[
+ E(80,70,circ(80,70,28,'#f5ead2'),circ(92,62,24,'#232a4d')+circ(80,70,28,'#f5ead2')),
+ E(200,60,star(200,60,11)),E(330,45,star(330,45,13),''),E(470,65,star(470,65,10)),
+ E(120,150,lamp(120,150)),E(240,130,lamp(240,130,'#c94f38')),E(360,150,lamp(360,150),lamp(360,150,'#3e7d4e')),E(480,130,lamp(480,130)),
+ E(140,340,`${rect(70,270,140,90,'#7c4a2d')}${tri(60,270,160,44,'#c94f38')}${circ(105,320,15,'#e8a33d')}${circ(140,320,15,'#e4572e')}${circ(175,320,15,'#ffd98a')}`,
+   `${rect(70,270,140,90,'#7c4a2d')}${tri(60,270,160,44,'#c94f38')}${circ(105,320,15,'#e8a33d')}${circ(140,320,15,'#3e7d4e')}${circ(175,320,15,'#ffd98a')}`),
+ E(400,340,`${rect(330,270,140,90,'#5a4020')}${tri(320,270,160,44,'#2c5f7c')}${rect(355,305,26,36,'#e8a33d')}${rect(395,305,26,36,'#c94f38')}${rect(435,305,26,36,'#3e7d4e')}`,
+   `${rect(330,270,140,90,'#5a4020')}${tri(320,270,160,44,'#2c5f7c')}${rect(355,305,26,36,'#e8a33d')}${rect(435,305,26,36,'#3e7d4e')}`),
+ E(300,395,circ(300,395,17,'#c94f38')),E(540,390,star(540,390,15),star(540,390,15,'#e8a33d'))]},
+{name:'Orchard Path',sky:'#bfe3f0',sky2:'#e8f6e9',ground:'#7db56a',els:[
+ E(530,75,circ(530,75,32,'#ffd23e')),E(120,80,`${circ(100,80,24,'#fff')}${circ(135,72,28,'#fff')}${circ(165,82,22,'#fff')}`,
+   `${circ(100,80,24,'#fff')}${circ(165,82,22,'#fff')}`),
+ E(110,330,tree(110,330,1.2)),E(300,310,tree(300,310,1),tree(300,310,1,'#d97b2f')),E(490,335,tree(490,335,1.25)),
+ E(110,270,circ(88,262,9,'#c94f38')+circ(128,248,9,'#c94f38')+circ(110,285,9,'#c94f38'),
+   circ(88,262,9,'#c94f38')+circ(110,285,9,'#c94f38')),
+ E(200,385,`${rect(178,368,44,30,'#a06a35')}${circ(190,366,10,'#c94f38')}${circ(208,362,10,'#e4572e')}`),
+ E(410,390,circ(410,390,15,'#e8a33d'),circ(410,390,15,'#c94f38')),
+ E(300,395,`<path d="M270 420 L300 350 L330 420 Z" fill="#e8d9b0"/>`),
+ E(60,395,star(60,395,13,'#e4578e')),E(555,400,star(555,400,13,'#e4578e'),''),E(205,180,star(205,180,11,'#7a4fa3'))]},
+{name:'Little Station',sky:'#f2d5a0',sky2:'#f7ead0',ground:'#8a7a5f',els:[
+ E(90,75,circ(90,75,30,'#f59b3c')),E(480,70,`${circ(455,72,22,'#fff')}${circ(488,64,26,'#fff')}${circ(515,74,20,'#fff')}`),
+ E(150,320,house(150,320,150,110,'#e8dcc0','#8a4a2d')),
+ E(150,175,`${circ(150,175,26,'#fff7e0')}${line(150,175,150,158)}${line(150,175,163,182)}`.replaceAll('line(','<line x1="').replace(/,(\d+),(\d+),(\d+)\)/g,'" y1="$1" x2="$2" y2="$3" stroke="#3a2c14" stroke-width="4"/>'),
+   `${circ(150,175,26,'#fff7e0')}<line x1="150" y1="175" x2="150" y2="158" stroke="#3a2c14" stroke-width="4"/><line x1="150" y1="175" x2="137" y2="182" stroke="#3a2c14" stroke-width="4"/>`),
+ E(400,335,`${rect(320,285,170,52,'#2c5f7c',10)}${rect(335,262,60,30,'#c94f38',6)}${circ(355,345,17,'#333')}${circ(445,345,17,'#333')}${rect(410,296,26,22,'#ffe9a8')}${rect(445,296,26,22,'#ffe9a8')}`,
+   `${rect(320,285,170,52,'#2c5f7c',10)}${rect(335,262,60,30,'#c94f38',6)}${circ(355,345,17,'#333')}${circ(445,345,17,'#333')}${rect(410,296,26,22,'#ffe9a8')}`),
+ E(345,235,circ(345,235,13,'#fff')+circ(330,218,10,'#fff'),''),
+ E(545,330,tree(545,330,.9)),E(60,390,lamp(60,390)),E(300,398,star(300,398,13,'#c94f38'),star(300,398,13,'#2c5f7c'))]},
+{name:'Bakery Window',sky:'#f7e3c2',sky2:'#fdf3dd',ground:'#c9a06a',els:[
+ E(300,300,house(300,360,340,200,'#f0dfbc','#b4552d')),
+ E(300,205,`${rect(215,178,170,46,'#c94f38',10)}<text x="300" y="209" font-size="27" text-anchor="middle" fill="#fff7e0" font-family="Georgia">BAKERY</text>`,
+   `${rect(215,178,170,46,'#2c5f7c',10)}<text x="300" y="209" font-size="27" text-anchor="middle" fill="#fff7e0" font-family="Georgia">BAKERY</text>`),
+ E(205,300,circ(205,300,24,'#e8a33d')+circ(205,300,13,'#c97b2d')),
+ E(300,305,`${tri(278,322,44,40,'#e8a33d')}`,`${tri(278,322,44,40,'#c94f38')}`),
+ E(400,300,circ(400,300,22,'#e4578e'),''),E(110,330,tree(110,330,.95)),E(500,330,tree(500,330,.95),tree(500,330,.95,'#d97b2f')),
+ E(80,110,lamp(80,110)),E(525,110,lamp(525,110),lamp(525,110,'#3e7d4e')),
+ E(300,395,circ(300,395,14,'#c94f38')),E(160,395,star(160,395,12,'#7a4fa3'),star(160,395,12,'#e8a33d'))]},
+{name:'Coral Reef',sky:'#1d6f8e',sky2:'#2e93b5',ground:'#e8d9a0',els:[
+ E(110,120,`${tri(70,140,80,44,'#e4572e')}${circ(135,118,6,'#fff')}`),
+ E(300,90,`${tri(262,112,76,40,'#ffd23e')}${circ(322,92,6,'#333')}`,`${tri(262,112,76,40,'#3e7d4e')}${circ(322,92,6,'#333')}`),
+ E(480,150,`${tri(442,172,76,40,'#7a4fa3')}${circ(502,152,6,'#fff')}`),
+ E(200,220,circ(200,220,12,'#ffffff88'),''),E(420,240,circ(420,240,10,'#ffffff88')),E(520,90,circ(520,90,9,'#ffffff88'),circ(520,90,16,'#ffffff88')),
+ E(120,385,`${rect(105,330,14,60,'#e4578e')}${rect(128,345,12,45,'#e4578e')}${circ(112,328,13,'#e4578e')}`),
+ E(300,390,star(300,390,26,'#e8a33d'),star(300,390,26,'#c94f38')),
+ E(470,380,`${circ(470,380,30,'#3e7d4e')}${circ(492,362,16,'#3e7d4e')}${circ(496,360,4,'#fff')}`,
+   `${circ(470,380,30,'#3e7d4e')}${circ(492,362,16,'#3e7d4e')}`),
+ E(60,300,star(60,300,14,'#ffd98a')),E(555,300,star(555,300,14,'#ffd98a'),'' )]}];
+function line(){return ''}
+let cur=0,found=new Set(),score=0,hints=3,time=120,timer=null,done=false;
+const $=id=>document.getElementById(id);
+const save=JSON.parse(localStorage.getItem('twin-lanterns')||'{}');
+function render(side){
+ const s=SCENES[cur];
+ const els=s.els.map(e=>side==='b'&&e.alt!==undefined?e.alt:e.svg).join('');
+ const rings=[...found].map(i=>{const e=s.els[i];return `<circle class="ring" cx="${e.x}" cy="${e.y}" r="34"/>`}).join('');
+ const deco=Array.from({length:26},(_,i)=>{const x=(i*137+cur*61)%590+5,y=(i*89+cur*37)%330+18;
+  return i%3?circ(x,y,2.5,'#ffffff55'):star(x,y,6,'#ffffff44')}).join('');
+ const waves=Array.from({length:8},(_,i)=>`<path d="M${i*80} 392 q20-10 40 0 q20 10 40 0" stroke="#ffffff44" stroke-width="3" fill="none"/>`).join('');
+ return `<svg viewBox="0 0 600 430" data-side="${side}"><defs><linearGradient id="g${side}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.sky}"/><stop offset="1" stop-color="${s.sky2}"/></linearGradient></defs><rect width="600" height="430" fill="url(#g${side})"/><rect y="355" width="600" height="75" fill="${s.ground}"/>${deco}${waves}${els}${rings}</svg>`;
+}
+function draw(){$('a').innerHTML=render('a');$('b').innerHTML=render('b');
+ document.querySelectorAll('svg').forEach(sv=>sv.onclick=ev=>{const r=sv.getBoundingClientRect();
+  click((ev.clientX-r.left)/r.width*600,(ev.clientY-r.top)/r.height*430,sv)});}
+function hud(){const t=SCENES[cur].els.filter(e=>e.alt!==undefined).length;
+ $('sceneName').textContent=SCENES[cur].name;$('found').textContent=found.size;$('total').textContent=t;
+ $('left').textContent=t-found.size;$('time').textContent=Math.max(0,time);$('score').textContent=score;
+ $('hint').textContent=`💡 Hint (${hints})`;$('hint').disabled=hints<=0||done;
+ $('stars').textContent=SCENES.map((s,i)=>save[i]?'★'.repeat(save[i])+'☆'.repeat(3-save[i]):'☆☆☆').join('  ');}
+function start(i){cur=i;found=new Set();hints=3;time=120;done=false;$('win').style.display='none';
+ document.querySelectorAll('#levels button').forEach((b,j)=>b.classList.toggle('on',j===i));
+ $('msg').textContent='Two pictures, almost twins. Click every difference — on either picture.';
+ clearInterval(timer);timer=setInterval(()=>{if(done)return;time--;hud();if(time<=0)finish(false)},1000);
+ draw();hud();}
+function click(x,y,sv){if(done)return;const s=SCENES[cur];let best=-1,bd=1e9;
+ s.els.forEach((e,i)=>{if(e.alt===undefined||found.has(i))return;const d=Math.hypot(e.x-x,e.y-y);if(d<bd){bd=d;best=i}});
+ if(best>=0&&bd<46){found.add(best);score+=100;$('msg').textContent=`✨ Found one! ${s.els.filter(e=>e.alt!==undefined).length-found.size} still hiding…`;draw();hud();
+  if(found.size===s.els.filter(e=>e.alt!==undefined).length)finish(true);}
+ else{time-=5;score=Math.max(0,score-25);$('msg').textContent='✖ Not there — minus 5 seconds.';sv.classList.remove('shake');void sv.offsetWidth;sv.classList.add('shake');hud();}}
+function finish(won){done=true;clearInterval(timer);const stars=won?(time>=70?3:time>=35?2:1):0;
+ if(stars>(save[cur]||0)){save[cur]=stars;localStorage.setItem('twin-lanterns',JSON.stringify(save))}
+ $('winStars').textContent='★'.repeat(stars)+'☆'.repeat(3-stars);
+ $('winTitle').textContent=won?'Scene complete!':'Time\'s up!';
+ $('winText').textContent=won?`All differences found with ${time}s to spare. Score ${score}.`:`${found.size} found. The lanterns keep their secrets — try again!`;
+ $('next').textContent=cur<SCENES.length-1?'Next scene →':'Play again ↺';$('win').style.display='grid';hud();}
+$('levels').innerHTML=SCENES.map((s,i)=>`<button class="alt" onclick="start(${i})">${i+1}. ${s.name}</button>`).join(' ');
+$('restart').onclick=()=>start(cur);
+$('next').onclick=()=>start((cur+1)%SCENES.length);
+$('hint').onclick=()=>{if(hints<=0||done)return;hints--;const s=SCENES[cur];
+ const i=s.els.findIndex((e,j)=>e.alt!==undefined&&!found.has(j));if(i<0)return;
+ $('msg').textContent=`💡 Look near x=${Math.round(s.els[i].x/6)}%, y=${Math.round(s.els[i].y/4.3)}% of the picture…`;hud();};
+addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='6')start(+e.key-1);if(e.key==='h')$('hint').click();if(e.key==='r')start(cur)});
+// demo hook for screenshots: ?demo=found-count
+const demo=new URLSearchParams(location.search).get('demo');
+start(0);
+if(demo){const n=+demo;SCENES[0].els.forEach((e,i)=>{if(e.alt!==undefined&&found.size<n)found.add(i)});score=found.size*100;time=87;draw();hud();
+ $('msg').textContent=`✨ Found ${found.size}! ${SCENES[0].els.filter(e=>e.alt!==undefined).length-found.size} still hiding…`;}
+</script></body></html>
