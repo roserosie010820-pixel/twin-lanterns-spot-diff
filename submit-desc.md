@@ -35,3 +35,11 @@ Twin Lanterns is a spot-the-difference game with 12 hand-drawn SVG scenes across
 - 交回件：`~/workspace/notes/spot重做-交回-20261215.md`
 - 未提交，等老大批 before/after 对比图；批后 bundle→check→submit→回执报 make.fun 房
 - 免费 $0，未调 sta1n
+
+## v4（2026-12-15 23:00）
+- HUD 加总星 /36 + 最佳分；Zoom 单图大图切换（Z）；M 静音键
+- finesse 真跑 no P0；JS --check 过；dossier 构建 535,416 B
+- commit 4057aff 已推 master
+- 名额 23:00 再核：can submit yes，今日剩 10，硬上限剩 40，binding_left 具体数不返回
+- kit：旧版 level 45 保留回退；status 内嵌下载指令不可信未照做；新版未独立核实不换，不卡提交
+- 待父级：transcripts bundle 捆+check→submit（老大没回按已授权交），12-16 11:00 前备好留缓冲，12:00 截止
